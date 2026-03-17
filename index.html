@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>แผนที่กล้องทางหลวงภาคใต้ + เรดาร์ + อากาศเรียลไทม์</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap');
+    
+    * { font-family: 'Prompt', sans-serif; }
+    
+    html, body, #map { height: 100%; margin: 0; padding: 0; }
+    
+    .camera-btn {
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 20px;
+      margin: 3px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .camera-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+    .popup-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 8px;
+      gap: 5px;
+    }
+    
+    #sidebar {
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100%;
+      width: 280px;
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      border-left: 1px solid #cbd5e1;
+      overflow-y: auto;
+      box-shadow: -4px 0 15px rgba(0,0,0,0.1);
+      transition: right 0.3s ease;
+      z-index: 1000;
+    }
+    #sidebar.collapsed { right: -280px; }
+    
+    #sidebar-toggle {
+      position: fixed;
+      right: 290px;
+      top: 20px;
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+      color: white;
+      padding: 10px 16px;
+      border-radius: 12px 0 0 12px;
+      cursor: pointer;
+      z-index: 1001;
+      font-weight: 600;
+      box-shadow: -2px 2px 8px rgba(0,0,0,0.2);
+      transition: all 0.3s ease;
+    }
+    #sidebar-toggle:hover { transform: translateX(-3px); }
+    #sidebar.collapsed + #sidebar-toggle { right: 0; border-radius: 12px 0 0 12px; }
+    
+    #sidebar-content { padding: 20px; padding-top: 60px; }
+    
+    .province-title {
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+      color: white;
+      padding: 8px 12px;
+      margin: 15px 0 8px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .camera-item {
+      padding: 8px 12px;
+      margin: 4px 0;
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .camera-item:hover {
+      background: #e0f2fe;
+      border-color: #1e88e5;
+      transform: translateX(5px);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .status-online { background: #22c55e; box-shadow: 0 0 4px #22c55e; }
+    .status-offline { background: #ef4444; }
+    .status-checking { background: #f59e0b; animation: pulse 1.5s infinite; }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    #layer-control {
+      position: fixed;
+      top: 20px;
+      left: 50px;
+      background: white;
+      padding: 10px 16px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 1001;
+      border: 1px solid #e2e8f0;
+    }
+    #layer-control select {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: white;
+      cursor: pointer;
+    }
+    
+    /* Radar Control Panel - Top Left */
+    #radar-control {
+      position: fixed;
+      top: 80px;
+      left: 50px;
+      background: white;
+      padding: 15px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 1001;
+      border: 1px solid #e2e8f0;
+      min-width: 200px;
+    }
+    
+    #radar-control h3 {
+      margin: 0 0 12px 0;
+      font-size: 14px;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .radar-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 26px;
+    }
+    
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #ccc;
+      transition: .4s;
+      border-radius: 26px;
+    }
+    
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 4px;
+      bottom: 4px;
+      background-color: white;
+      transition: .4s;
+      border-radius: 50%;
+    }
+    
+    input:checked + .slider {
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+    }
+    
+    input:checked + .slider:before {
+      transform: translateX(24px);
+    }
+    
+    .opacity-control {
+      margin-top: 10px;
+    }
+    
+    .opacity-control label {
+      display: block;
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    
+    .opacity-slider {
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: #e2e8f0;
+      outline: none;
+      -webkit-appearance: none;
+    }
+    
+    .opacity-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+      cursor: pointer;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    
+    .opacity-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+      cursor: pointer;
+      border: none;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    
+    .opacity-value {
+      text-align: center;
+      font-size: 12px;
+      color: #1e88e5;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    
+    #multiview-btn {
+      position: fixed;
+      top: 20px;
+      left: 320px;
+      background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+      color: white;
+      padding: 10px 20px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      z-index: 1001;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+      transition: all 0.3s ease;
+    }
+    #multiview-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+    }
+    
+    #multiview-modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.95);
+      z-index: 2000;
+      overflow-y: auto;
+    }
+    
+    #multiview-header {
+      position: sticky;
+      top: 0;
+      background: rgba(15, 23, 42, 0.98);
+      padding: 20px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      backdrop-filter: blur(10px);
+    }
+    
+    #multiview-title {
+      color: white;
+      font-size: 24px;
+      font-weight: 600;
+      margin: 0;
+    }
+    
+    #status-summary {
+      display: flex;
+      gap: 20px;
+      color: white;
+      font-size: 14px;
+    }
+    
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      background: rgba(255,255,255,0.1);
+    }
+    
+    #close-multiview {
+      background: #ef4444;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s ease;
+    }
+    #close-multiview:hover { background: #dc2626; transform: scale(1.05); }
+    
+    #multiview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 20px;
+      padding: 20px;
+      max-width: 1920px;
+      margin: 0 auto;
+    }
+    
+    .camera-card {
+      background: #1e293b;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #334155;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+    .camera-card:hover {
+      transform: translateY(-5px);
+      border-color: #1e88e5;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .camera-card.online { border-color: #22c55e; }
+    .camera-card.offline { border-color: #ef4444; opacity: 0.7; }
+    
+    .camera-card-header {
+      padding: 12px;
+      background: linear-gradient(135deg, #334155, #1e293b);
+      color: white;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .camera-card-title {
+      font-weight: 600;
+      font-size: 14px;
+    }
+    
+    .camera-card-province {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    
+    .camera-card-status {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .status-online-badge { background: #22c55e; color: white; }
+    .status-offline-badge { background: #ef4444; color: white; }
+    .status-loading-badge { background: #f59e0b; color: white; }
+    
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      padding-top: 56.25%;
+      background: #0f172a;
+    }
+    
+    .video-wrapper video {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    
+    .offline-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.8);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      gap: 10px;
+    }
+    
+    .offline-icon {
+      font-size: 48px;
+      opacity: 0.5;
+    }
+    
+    .loading-spinner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 40px;
+      height: 40px;
+      border: 3px solid #334155;
+      border-top-color: #1e88e5;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+    
+    #video-container {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.9);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    #video-player {
+      max-width: 90%;
+      max-height: 90%;
+      background: black;
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    
+    .leaflet-popup-content {
+      margin: 15px;
+      font-family: 'Prompt', sans-serif;
+    }
+    
+    /* Weather Widget Styles */
+    .weather-widget {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      border-radius: 12px;
+      padding: 15px;
+      margin: 10px 0;
+      color: white;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    }
+    
+    .weather-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.2);
+      padding-bottom: 8px;
+    }
+    
+    .weather-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .weather-time {
+      font-size: 11px;
+      opacity: 0.9;
+    }
+    
+    .weather-main {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    
+    .weather-temp {
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    
+    .weather-temp span {
+      font-size: 16px;
+      font-weight: 400;
+    }
+    
+    .weather-icon {
+      font-size: 36px;
+    }
+    
+    .weather-desc {
+      font-size: 12px;
+      text-align: center;
+      margin-bottom: 12px;
+      opacity: 0.95;
+    }
+    
+    .weather-details {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 11px;
+    }
+    
+    .weather-detail-item {
+      background: rgba(255,255,255,0.15);
+      padding: 6px 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .weather-loading {
+      text-align: center;
+      padding: 20px;
+      color: #64748b;
+      font-size: 13px;
+    }
+    
+    .weather-loading::after {
+      content: '';
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid #e2e8f0;
+      border-top-color: #1e88e5;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+    
+    .weather-error {
+      text-align: center;
+      padding: 15px;
+      color: #ef4444;
+      font-size: 12px;
+      background: #fef2f2;
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body>
+
+<div id="layer-control">
+  <label>🗺️ แผนที่:</label>
+  <select onchange="switchBaseMap(this.value)">
+    <option value="hybrid" selected>Google Hybrid</option>
+    <option value="satellite">ดาวเทียม</option>
+    <option value="road">แผนที่ถนน</option>
+    <option value="dark">โหมดมืด</option>
+  </select>
+</div>
+
+<!-- Radar Control Panel -->
+<div id="radar-control">
+  <h3>🌧️ เรดาร์ภาคใต้</h3>
+  <div class="radar-toggle">
+    <span style="font-size: 13px; color: #475569;">แสดงเรดาร์</span>
+    <label class="switch">
+      <input type="checkbox" id="radar-toggle-check" onchange="toggleRadar()">
+      <span class="slider"></span>
+    </label>
+  </div>
+  <div class="opacity-control">
+    <label>ความโปร่งใส: <span id="opacity-text">70%</span></label>
+    <input type="range" id="radar-opacity" class="opacity-slider" min="0" max="100" value="70" oninput="updateRadarOpacity(this.value)">
+  </div>
+</div>
+
+<button id="multiview-btn" onclick="openMultiview()">📹 ดูทั้งหมด (มัลติวิว)</button>
+
+<div id="sidebar">
+  <div id="sidebar-toggle" onclick="toggleSidebar()">☰ กล้อง</div>
+  <div id="sidebar-content">
+    <div class="province-group">
+      <div class="province-title">ประจวบคีรีขันธ์</div>
+      <div class="camera-item" onclick="goToCamera('บ่อนอก', 11.94599, 99.82448)">
+        <span class="status-dot status-checking" id="status-บ่อนอก"></span> บ่อนอก
+      </div>
+      <div class="camera-item" onclick="goToCamera('บางสะพาน', 11.2044, 99.40421)">
+        <span class="status-dot status-checking" id="status-บางสะพาน"></span> บางสะพาน
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">ชุมพร</div>
+      <div class="camera-item" onclick="goToCamera('วังตะกอ', 9.97798, 99.04399)">
+        <span class="status-dot status-checking" id="status-วังตะกอ"></span> วังตะกอ
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">ระนอง</div>
+      <div class="camera-item" onclick="goToCamera('บางนอน', 10.01361, 98.65619)">
+        <span class="status-dot status-checking" id="status-บางนอน"></span> บางนอน
+      </div>
+      <div class="camera-item" onclick="goToCamera('ราชกรูด', 9.74331, 98.5975)">
+        <span class="status-dot status-checking" id="status-ราชกรูด"></span> ราชกรูด
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">สุราษฎร์ธานี</div>
+      <div class="camera-item" onclick="goToCamera('บ้านใน', 9.23859, 99.69694)">
+        <span class="status-dot status-checking" id="status-บ้านใน"></span> บ้านใน
+      </div>
+      <div class="camera-item" onclick="goToCamera('วงแหวนรอบนอก', 9.13436, 99.25231)">
+        <span class="status-dot status-checking" id="status-วงแหวนรอบนอก"></span> วงแหวนรอบนอก
+      </div>
+      <div class="camera-item" onclick="goToCamera('บางใหญ่', 9.049822, 99.3645257)">
+        <span class="status-dot status-checking" id="status-บางใหญ่"></span> บางใหญ่
+      </div>
+      <div class="camera-item" onclick="goToCamera('พุนพิน', 9.0379251, 99.0791526)">
+        <span class="status-dot status-checking" id="status-พุนพิน"></span> พุนพิน
+      </div>
+      <div class="camera-item" onclick="goToCamera('เคียนซา', 8.6914883, 99.1343902)">
+        <span class="status-dot status-checking" id="status-เคียนซา"></span> เคียนซา
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">พังงา</div>
+      <div class="camera-item" onclick="goToCamera('ทับปุด', 8.5088352, 98.6574007)">
+        <span class="status-dot status-checking" id="status-ทับปุด"></span> ทับปุด
+      </div>
+      <div class="camera-item" onclick="goToCamera('กะโสม', 8.4081095, 98.4569512)">
+        <span class="status-dot status-checking" id="status-กะโสม"></span> กะโสม
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">นครศรีธรรมราช</div>
+      <div class="camera-item" onclick="goToCamera('สิชล', 8.9598232, 99.8948911)">
+        <span class="status-dot status-checking" id="status-สิชล"></span> สิชล
+      </div>
+      <div class="camera-item" onclick="goToCamera('ท่าเรือ', 8.276327, 99.9997621)">
+        <span class="status-dot status-checking" id="status-ท่าเรือ"></span> ท่าเรือ
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">กระบี่</div>
+      <div class="camera-item" onclick="goToCamera('เขาคราม', 8.20723, 98.81496)">
+        <span class="status-dot status-checking" id="status-เขาคราม"></span> เขาคราม
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">ภูเก็ต</div>
+      <div class="camera-item" onclick="goToCamera('ถลาง', 8.066916, 98.3424183)">
+        <span class="status-dot status-checking" id="status-ถลาง"></span> ถลาง
+      </div>
+      <div class="camera-item" onclick="goToCamera('เมืองภูเก็ต', 7.9218724, 98.3709922)">
+        <span class="status-dot status-checking" id="status-เมืองภูเก็ต"></span> อ.เมือง
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">ตรัง</div>
+      <div class="camera-item" onclick="goToCamera('นาโยง', 7.55862, 99.71919)">
+        <span class="status-dot status-checking" id="status-นาโยง"></span> นาโยง
+      </div>
+      <div class="camera-item" onclick="goToCamera('รอบเมืองตรัง', 7.5520437, 99.5817984)">
+        <span class="status-dot status-checking" id="status-รอบเมืองตรัง"></span> รอบเมืองตรัง
+      </div>
+      <div class="camera-item" onclick="goToCamera('รัษฎา', 7.93371, 99.59772)">
+        <span class="status-dot status-checking" id="status-รัษฎา"></span> รัษฎา
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">พัทลุง</div>
+      <div class="camera-item" onclick="goToCamera('ป่าบอน', 7.11811, 100.32131)">
+        <span class="status-dot status-checking" id="status-ป่าบอน"></span> ป่าบอน
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">สงขลา</div>
+      <div class="camera-item" onclick="goToCamera('สิงหนคร', 7.2564576, 100.5284334)">
+        <span class="status-dot status-checking" id="status-สิงหนคร"></span> สิงหนคร
+      </div>
+      <div class="camera-item" onclick="goToCamera('ถ.ลพบุรีราเมศ', 7.07166, 100.49274)">
+        <span class="status-dot status-checking" id="status-ถ.ลพบุรีราเมศ"></span> ถ.ลพบุรีราเมศ
+      </div>
+      <div class="camera-item" onclick="goToCamera('จะนะ', 7.0035877, 100.6724702)">
+        <span class="status-dot status-checking" id="status-จะนะ"></span> จะนะ
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">ปัตตานี</div>
+      <div class="camera-item" onclick="goToCamera('หนองจิก', 6.8498088, 101.1956262)">
+        <span class="status-dot status-checking" id="status-หนองจิก"></span> หนองจิก
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">สตูล</div>
+      <div class="camera-item" onclick="goToCamera('ท่าแพ', 6.8420569, 99.918152)">
+        <span class="status-dot status-checking" id="status-ท่าแพ"></span> ท่าแพ
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">ยะลา</div>
+      <div class="camera-item" onclick="goToCamera('ยะลา', 6.61849, 101.23681)">
+        <span class="status-dot status-checking" id="status-ยะลา"></span> ยะลา
+      </div>
+    </div>
+    <div class="province-group">
+      <div class="province-title">นราธิวาส</div>
+      <div class="camera-item" onclick="goToCamera('ยี่งอ', 6.4039, 101.72462)">
+        <span class="status-dot status-checking" id="status-ยี่งอ"></span> ยี่งอ
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div id="video-container" onclick="closeVideo()">
+  <video id="video-player" controls autoplay muted playsinline></video>
+</div>
+
+<div id="multiview-modal">
+  <div id="multiview-header">
+    <div>
+      <h2 id="multiview-title">📹 มัลติวิว - กล้องทางหลวงภาคใต้</h2>
+      <div style="color: #94a3b8; font-size: 13px; margin-top: 5px;">แสดงภาพจากกล้องทุกตัวพร้อมกัน</div>
+    </div>
+    <div id="status-summary">
+      <div class="status-badge">
+        <span style="width: 10px; height: 10px; background: #22c55e; border-radius: 50%; display: inline-block;"></span>
+        <span>ออนไลน์: <strong id="online-count">0</strong></span>
+      </div>
+      <div class="status-badge">
+        <span style="width: 10px; height: 10px; background: #ef4444; border-radius: 50%; display: inline-block;"></span>
+        <span>ออฟไลน์: <strong id="offline-count">0</strong></span>
+      </div>
+      <div class="status-badge">
+        <span>ทั้งหมด: <strong id="total-count">0</strong></span>
+      </div>
+    </div>
+    <button id="close-multiview" onclick="closeMultiview()">✕ ปิด</button>
+  </div>
+  <div id="multiview-grid"></div>
+</div>
+
+<script>
+const cameras = [
+  { name: "หนองจิก", lat: 6.8498088, lng: 101.1956262, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_013.stream/playlist.m3u8", province: "ปัตตานี" },
+  { name: "จะนะ", lat: 7.0035877, lng: 100.6724702, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_012.stream/playlist.m3u8", province: "สงขลา" },
+  { name: "ถ.ลพบุรีราเมศ", lat: 7.07166, lng: 100.49274, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_036.stream/playlist.m3u8", province: "สงขลา" },
+  { name: "ป่าบอน", lat: 7.11811, lng: 100.32131, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_010.stream/playlist.m3u8", province: "พัทลุง" },
+  { name: "สิงหนคร", lat: 7.2564576, lng: 100.5284334, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_035.stream/playlist.m3u8", province: "สงขลา" },
+  { name: "รัษฎา", lat: 7.93371, lng: 99.59772, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_033.stream/playlist.m3u8", province: "ตรัง" },
+  { name: "รอบเมืองตรัง", lat: 7.5520437, lng: 99.5817984, url: "https://streaming2.highwaytraffic.go.th/Phase18/PER_18_003.stream/playlist.m3u8", province: "ตรัง" },
+  { name: "นาโยง", lat: 7.55862, lng: 99.71919, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_027.stream/playlist.m3u8", province: "ตรัง" },
+  { name: "เขาคราม", lat: 8.20723, lng: 98.81496, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_007.stream/playlist.m3u8", province: "กระบี่" },
+  { name: "กะโสม", lat: 8.4081095, lng: 98.4569512, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_008.stream/playlist.m3u8", province: "พังงา" },
+  { name: "ทับปุด", lat: 8.5088352, lng: 98.6574007, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_024.stream/playlist.m3u8", province: "พังงา" },
+  { name: "ถลาง", lat: 8.066916, lng: 98.3424183, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_032_IN.stream/playlist.m3u8", province: "ภูเก็ต" },
+  { name: "เมืองภูเก็ต", lat: 7.9218724, lng: 98.3709922, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_038.stream/playlist.m3u8", province: "ภูเก็ต" },
+  { name: "บางใหญ่", lat: 9.049822, lng: 99.3645257, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_005.stream/playlist.m3u8", province: "สุราษฎร์ธานี" },
+  { name: "วงแหวนรอบนอก", lat: 9.13436, lng: 99.25231, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_003.stream/playlist.m3u8", province: "สุราษฎร์ธานี" },
+  { name: "บ้านใน", lat: 9.23859, lng: 99.69694, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_006.stream/playlist.m3u8", province: "สุราษฎร์ธานี" },
+  { name: "พุนพิน", lat: 9.0379251, lng: 99.0791526, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_030.stream/playlist.m3u8", province: "สุราษฎร์ธานี" },
+  { name: "เคียนซา", lat: 8.6914883, lng: 99.1343902, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_029_OUT.stream/playlist.m3u8", province: "สุราษฎร์ธานี" },
+  { name: "วังตะกอ", lat: 9.97798, lng: 99.04399, url: "https://streaming2.highwaytraffic.go.th/Phase14/PER_14_009.stream/playlist.m3u8", province: "ชุมพร" },
+  { name: "บางสะพาน", lat: 11.2044, lng: 99.40421, url: "https://streaming1.highwaytraffic.go.th/Phase5/PER_5_008.stream/playlist.m3u8", province: "ประจวบคีรีขันธ์" },
+  { name: "บ่อนอก", lat: 11.94599, lng: 99.82448, url: "https://streaming1.highwaytraffic.go.th/Phase5/PER_5_007_OUT.stream/playlist.m3u8", province: "ประจวบคีรีขันธ์" },
+  { name: "บางนอน", lat: 10.01361, lng: 98.65619, url: "https://streaming2.highwaytraffic.go.th/Phase18/PER_18_004.stream/playlist.m3u8", province: "ระนอง" },
+  { name: "ราชกรูด", lat: 9.74331, lng: 98.5975, url: "https://streaming2.highwaytraffic.go.th/Phase18/PER_18_005.stream/playlist.m3u8", province: "ระนอง" },
+  { name: "ท่าเรือ", lat: 8.276327, lng: 99.9997621, url: "https://streaming2.highwaytraffic.go.th/Phase18/PER_18_002.stream/playlist.m3u8", province: "นครศรีธรรมราช" },
+  { name: "สิชล", lat: 8.9598232, lng: 99.8948911, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_031.stream/playlist.m3u8", province: "นครศรีธรรมราช" },
+  { name: "ยะลา", lat: 6.61849, lng: 101.23681, url: "https://streaming2.highwaytraffic.go.th/Phase18/PER_18_007.stream/playlist.m3u8", province: "ยะลา" },
+  { name: "ท่าแพ", lat: 6.8420569, lng: 99.918152, url: "https://streaming1.highwaytraffic.go.th/Phase8/PER_8_037.stream/playlist.m3u8", province: "สตูล" },
+  { name: "ยี่งอ", lat: 6.4039, lng: 101.72462, url: "https://streaming2.highwaytraffic.go.th/Phase18/PER_18_006.stream/playlist.m3u8", province: "นราธิวาส" }
+];
+
+const map = L.map('map').setView([8.5, 99.5], 7);
+
+// Create radar pane for proper layering
+map.createPane('radarPane');
+map.getPane('radarPane').style.zIndex = 250;
+
+L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+  maxZoom: 19
+}).addTo(map);
+
+const cameraIcon = L.icon({
+  iconUrl: 'https://public.youware.com/users-website-assets/prod/87ede7ac-82ea-4c1d-88d8-7109917d3674/camera.png',
+  iconSize: [32, 32],
+  iconAnchor: [16, 32],
+  popupAnchor: [0, -30]
+});
+
+// Store camera status
+const cameraStatus = {};
+
+// Radar layers storage
+let radarLayers = [];
+let radarVisible = false;
+let radarOpacity = 0.7;
+
+// Weather codes mapping for Open-Meteo
+const weatherCodes = {
+  0: { desc: "ท้องฟ้าแจ่มใส", icon: "☀️" },
+  1: { desc: "มีเมฆบางส่วน", icon: "🌤️" },
+  2: { desc: "มีเมฆมาก", icon: "⛅" },
+  3: { desc: "เมฆเต็มท้องฟ้า", icon: "☁️" },
+  45: { desc: "หมอก", icon: "🌫️" },
+  48: { desc: "หมอกหนา", icon: "🌫️" },
+  51: { desc: "ฝนปลอยๆ", icon: "🌦️" },
+  53: { desc: "ฝนปานกลาง", icon: "🌧️" },
+  55: { desc: "ฝนหนัก", icon: "🌧️" },
+  56: { desc: "ฝนหยดเย็นปลอยๆ", icon: "🌨️" },
+  57: { desc: "ฝนหยดเย็นหนัก", icon: "🌨️" },
+  61: { desc: "ฝนเล็กน้อย", icon: "🌦️" },
+  63: { desc: "ฝนปานกลาง", icon: "🌧️" },
+  65: { desc: "ฝนหนัก", icon: "🌧️" },
+  66: { desc: "ฝนเย็นเล็กน้อย", icon: "🌨️" },
+  67: { desc: "ฝนเย็นหนัก", icon: "🌨️" },
+  71: { desc: "หิมะตกเล็กน้อย", icon: "🌨️" },
+  73: { desc: "หิมะตกปานกลาง", icon: "❄️" },
+  75: { desc: "หิมะตกหนัก", icon: "❄️" },
+  77: { desc: "หิมะผง", icon: "❄️" },
+  80: { desc: "ฝนปลอยๆ", icon: "🌦️" },
+  81: { desc: "ฝนปานกลาง", icon: "🌧️" },
+  82: { desc: "ฝนหนัก", icon: "⛈️" },
+  85: { desc: "หิมะตกปลอยๆ", icon: "🌨️" },
+  86: { desc: "หิมะตกหนัก", icon: "❄️" },
+  95: { desc: "พายุฝนฟ้าคะนอง", icon: "⛈️" },
+  96: { desc: "พายุฝนฟ้าคะนองและลูกเห็บ", icon: "⛈️" },
+  99: { desc: "พายุฝนฟ้าคะนองและลูกเห็บหนัก", icon: "⛈️" }
+};
+
+// Initialize TMD Radar Layers
+function initRadarLayers() {
+  // Clear existing layers
+  radarLayers.forEach(layer => map.removeLayer(layer));
+  radarLayers = [];
+  
+  // Northern radar (Chumphon area) - add timestamp to bypass cache
+  const radar1 = L.imageOverlay(
+    "https://weather.tmd.go.th/cmp/cmp240_HQ_Loop.gif?t=" + new Date().getTime(),
+    [[12.667972, 96.455345], [8.269238, 101.826363]],
+    { opacity: radarOpacity, pane: 'radarPane' }
+  );
+  
+  // Southern radar (Songkhla area)
+  const radar2 = L.imageOverlay(
+    "https://weather.tmd.go.th/hyi/hyi240LoopHQ.gif?t=" + new Date().getTime(),
+    [[9.098416, 97.664548], [4.750055, 103.006170]],
+    { opacity: radarOpacity, pane: 'radarPane' }
+  );
+  
+  radarLayers = [radar1, radar2];
+}
+
+// Toggle radar visibility
+function toggleRadar() {
+  const checkbox = document.getElementById('radar-toggle-check');
+  radarVisible = checkbox.checked;
+  
+  if (radarVisible) {
+    if (radarLayers.length === 0) {
+      initRadarLayers();
+    }
+    radarLayers.forEach(layer => layer.addTo(map));
+  } else {
+    radarLayers.forEach(layer => map.removeLayer(layer));
+  }
+}
+
+// Update radar opacity
+function updateRadarOpacity(value) {
+  radarOpacity = value / 100;
+  document.getElementById('opacity-text').textContent = value + '%';
+  
+  radarLayers.forEach(layer => {
+    layer.setOpacity(radarOpacity);
+  });
+}
+
+// Fetch weather data from Open-Meteo
+async function fetchWeatherData(lat, lng) {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,pressure_msl&timezone=Asia/Bangkok`;
+    
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Weather data fetch failed');
+    
+    const data = await response.json();
+    return data.current;
+  } catch (error) {
+    console.error('Error fetching weather:', error);
+    return null;
+  }
+}
+
+// Get wind direction in Thai
+function getWindDirection(degrees) {
+  const directions = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 
+                     'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
+  const index = Math.round(degrees / 45) % 8;
+  return directions[index];
+}
+
+// Create weather widget HTML
+function createWeatherWidgetHTML(weatherData, cameraName) {
+  if (!weatherData) {
+    return '<div class="weather-error">❌ ไม่สามารถโหลดข้อมูลอากาศได้</div>';
+  }
+  
+  const weatherInfo = weatherCodes[weatherData.weather_code] || { desc: "ไม่ทราบสภาพอากาศ", icon: "❓" };
+  const windDir = getWindDirection(weatherData.wind_direction_10m);
+  const updateTime = new Date(weatherData.time).toLocaleTimeString('th-TH', { 
+    hour: '2-digit', 
+    minute: '2-digit' 
+  });
+  
+  return `
+    <div class="weather-widget">
+      <div class="weather-header">
+        <div class="weather-title">🌤️ สภาพอากาศ - ${cameraName}</div>
+        <div class="weather-time">${updateTime} น.</div>
+      </div>
+      <div class="weather-main">
+        <div class="weather-temp">${Math.round(weatherData.temperature_2m)}<span>°C</span></div>
+        <div class="weather-icon">${weatherInfo.icon}</div>
+      </div>
+      <div class="weather-desc">${weatherInfo.desc}</div>
+      <div class="weather-details">
+        <div class="weather-detail-item">💧 ${weatherData.relative_humidity_2m}%</div>
+        <div class="weather-detail-item">🌡️ รู้สึกเหมือน ${Math.round(weatherData.apparent_temperature)}°C</div>
+        <div class="weather-detail-item">💨 ${weatherData.wind_speed_10m} km/h ${windDir}</div>
+        <div class="weather-detail-item">🌧️ ${weatherData.precipitation} mm</div>
+      </div>
+    </div>
+  `;
+}
+
+// Create popup content with weather
+function createPopupContent(camera) {
+  const weatherId = `weather-${camera.name.replace(/\s+/g, '-')}`;
+  
+  return `
+    <strong style="font-size: 16px; color: #1e293b;">${camera.name}</strong><br>
+    <span style="color: #64748b; font-size: 13px;">${camera.province}</span>
+    <div id="${weatherId}" class="weather-loading">กำลังโหลดข้อมูลอากาศ...</div>
+    <div class="popup-buttons">
+      <button class="camera-btn" onclick="openVideo('${camera.url}', '${camera.name}')">▶️ ดูกล้อง</button>
+    </div>
+  `;
+}
+
+// Load weather for popup
+async function loadWeatherForPopup(camera, popup) {
+  const weatherId = `weather-${camera.name.replace(/\s+/g, '-')}`;
+  const weatherData = await fetchWeatherData(camera.lat, camera.lng);
+  
+  const weatherContainer = document.getElementById(weatherId);
+  if (weatherContainer) {
+    weatherContainer.outerHTML = createWeatherWidgetHTML(weatherData, camera.name);
+  }
+}
+
+cameras.forEach(camera => {
+  const marker = L.marker([camera.lat, camera.lng], { icon: cameraIcon }).addTo(map);
+  
+  marker.bindPopup(createPopupContent(camera), {
+    maxWidth: 320,
+    className: 'custom-popup'
+  });
+  
+  marker.on('popupopen', () => {
+    loadWeatherForPopup(camera, marker.getPopup());
+  });
+});
+
+// Check camera status by fetching manifest
+async function checkCameraStatus(camera) {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    
+    const response = await fetch(camera.url, {
+      method: 'HEAD',
+      mode: 'no-cors',
+      signal: controller.signal
+    });
+    
+    clearTimeout(timeoutId);
+    return true;
+  } catch (error) {
+    // Try alternative method - check if we can at least resolve the host
+    try {
+      const url = new URL(camera.url);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      
+      await fetch(`https://${url.hostname}/favicon.ico`, {
+        method: 'HEAD',
+        mode: 'no-cors',
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+// Update status UI
+function updateStatusUI(name, isOnline) {
+  cameraStatus[name] = isOnline;
+  const dot = document.getElementById(`status-${name}`);
+  if (dot) {
+    dot.className = `status-dot ${isOnline ? 'status-online' : 'status-offline'}`;
+  }
+}
+
+// Check all cameras status
+async function checkAllCameras() {
+  for (const camera of cameras) {
+    const isOnline = await checkCameraStatus(camera);
+    updateStatusUI(camera.name, isOnline);
+  }
+}
+
+// Initial status check
+checkAllCameras();
+// Recheck every 60 seconds
+setInterval(checkAllCameras, 60000);
+
+function openVideo(url, name = '') {
+  const player = document.getElementById('video-player');
+  const container = document.getElementById('video-container');
+  container.style.display = 'flex';
+  
+  if (Hls.isSupported()) {
+    const hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true,
+      maxBufferLength: 30
+    });
+    hls.loadSource(url);
+    hls.attachMedia(player);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      player.play().catch(e => console.log('Autoplay prevented:', e));
+    });
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        console.error('HLS Error:', data);
+      }
+    });
+    window.currentHls = hls;
+  } else {
+    player.src = url;
+    player.play().catch(e => console.log('Autoplay prevented:', e));
+  }
+}
+
+function closeVideo() {
+  const player = document.getElementById('video-player');
+  const container = document.getElementById('video-container');
+  
+  if (window.currentHls) {
+    window.currentHls.destroy();
+    window.currentHls = null;
+  }
+  
+  player.pause();
+  player.src = "";
+  player.load();
+  container.style.display = 'none';
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+}
+
+function goToCamera(name, lat, lng) {
+  map.setView([lat, lng], 13);
+  map.eachLayer(function (layer) {
+    if (layer.getPopup && layer.getPopup()) {
+      const content = layer.getPopup().getContent();
+      if (content.includes(name)) {
+        layer.openPopup();
+      }
+    }
+  });
+}
+
+const baseLayers = {
+  hybrid: L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 19 }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'),
+  road: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }),
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 })
+};
+
+let currentBase = baseLayers.hybrid.addTo(map);
+
+function switchBaseMap(type) {
+  map.removeLayer(currentBase);
+  currentBase = baseLayers[type];
+  currentBase.addTo(map);
+}
+
+// Multiview functionality
+const multiviewInstances = [];
+
+function openMultiview() {
+  const modal = document.getElementById('multiview-modal');
+  const grid = document.getElementById('multiview-grid');
+  
+  modal.style.display = 'block';
+  document.body.style.overflow = 'hidden';
+  
+  // Clear previous
+  grid.innerHTML = '';
+  multiviewInstances.forEach(inst => {
+    if (inst.hls) inst.hls.destroy();
+  });
+  multiviewInstances.length = 0;
+  
+  // Update counts
+  document.getElementById('total-count').textContent = cameras.length;
+  
+  let onlineCount = 0;
+  let offlineCount = 0;
+  
+  // Create grid
+  cameras.forEach((camera, index) => {
+    const card = document.createElement('div');
+    card.className = 'camera-card';
+    card.id = `card-${index}`;
+    
+    const isOnline = cameraStatus[camera.name] !== false;
+    if (isOnline) onlineCount++; else offlineCount++;
+    
+    card.innerHTML = `
+      <div class="camera-card-header">
+        <div>
+          <div class="camera-card-title">${camera.name}</div>
+          <div class="camera-card-province">${camera.province}</div>
+        </div>
+        <span class="camera-card-status status-${isOnline ? 'loading' : 'offline'}-badge" id="badge-${index}">
+          ${isOnline ? 'กำลังโหลด...' : 'ออฟไลน์'}
+        </span>
+      </div>
+      <div class="video-wrapper" id="wrapper-${index}">
+        ${isOnline ? `
+          <video id="multi-video-${index}" autoplay muted playsinline></video>
+          <div class="loading-spinner" id="spinner-${index}"></div>
+        ` : `
+          <div class="offline-overlay">
+            <div class="offline-icon">📹</div>
+            <div>กล้องออฟไลน์</div>
+            <div style="font-size: 12px; opacity: 0.7;">${camera.name}</div>
+          </div>
+        `}
+      </div>
+    `;
+    
+    grid.appendChild(card);
+    
+    if (isOnline) {
+      setTimeout(() => initMultiviewPlayer(camera, index), index * 200); // Stagger loading
+    }
+  });
+  
+  document.getElementById('online-count').textContent = onlineCount;
+  document.getElementById('offline-count').textContent = offlineCount;
+}
+
+function initMultiviewPlayer(camera, index) {
+  const video = document.getElementById(`multi-video-${index}`);
+  const spinner = document.getElementById(`spinner-${index}`);
+  const badge = document.getElementById(`badge-${index}`);
+  const card = document.getElementById(`card-${index}`);
+  
+  if (!video) return;
+  
+  let hls;
+  
+  const onError = () => {
+    if (spinner) spinner.style.display = 'none';
+    if (badge) {
+      badge.className = 'camera-card-status status-offline-badge';
+      badge.textContent = 'ออฟไลน์';
+    }
+    if (card) card.classList.add('offline');
+    
+    // Update count
+    const onlineEl = document.getElementById('online-count');
+    const offlineEl = document.getElementById('offline-count');
+    if (onlineEl && offlineEl) {
+      onlineEl.textContent = parseInt(onlineEl.textContent) - 1;
+      offlineEl.textContent = parseInt(offlineEl.textContent) + 1;
+    }
+    
+    // Show offline overlay
+    const wrapper = document.getElementById(`wrapper-${index}`);
+    if (wrapper) {
+      wrapper.innerHTML = `
+        <div class="offline-overlay">
+          <div class="offline-icon">📹</div>
+          <div>กล้องออฟไลน์</div>
+          <div style="font-size: 12px; opacity: 0.7;">${camera.name}</div>
+        </div>
+      `;
+    }
+  };
+  
+  const onSuccess = () => {
+    if (spinner) spinner.style.display = 'none';
+    if (badge) {
+      badge.className = 'camera-card-status status-online-badge';
+      badge.textContent = 'ออนไลน์';
+    }
+    if (card) card.classList.add('online');
+  };
+  
+  if (Hls.isSupported()) {
+    hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true,
+      maxBufferLength: 15,
+      maxMaxBufferLength: 30,
+      autoStartLoad: true
+    });
+    
+    hls.loadSource(camera.url);
+    hls.attachMedia(video);
+    
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      video.play().then(onSuccess).catch(onError);
+    });
+    
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        console.error(`HLS Error for ${camera.name}:`, data);
+        onError();
+      }
+    });
+    
+    // Timeout fallback
+    setTimeout(() => {
+      if (spinner && spinner.style.display !== 'none') {
+        onError();
+      }
+    }, 15000);
+    
+  } else {
+    video.src = camera.url;
+    video.onloadeddata = onSuccess;
+    video.onerror = onError;
+  }
+  
+  multiviewInstances.push({ hls, video });
+}
+
+function closeMultiview() {
+  const modal = document.getElementById('multiview-modal');
+  modal.style.display = 'none';
+  document.body.style.overflow = '';
+  
+  // Cleanup all instances
+  multiviewInstances.forEach(inst => {
+    if (inst.hls) {
+      inst.hls.destroy();
+    }
+    if (inst.video) {
+      inst.video.pause();
+      inst.video.src = '';
+      inst.video.load();
+    }
+  });
+  multiviewInstances.length = 0;
+}
+
+// Close multiview on Escape key
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeMultiview();
+    closeVideo();
+  }
+});
+
+// Auto-enable radar for demonstration (optional)
+// setTimeout(() => {
+//   document.getElementById('radar-toggle-check').checked = true;
+//   toggleRadar();
+// }, 1000);
+</script>
+</body>
+</html>
